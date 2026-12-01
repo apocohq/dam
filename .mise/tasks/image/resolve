@@ -128,14 +128,20 @@ own_paths() {
     vm-runner) echo "packages/vm-runner .mise/tasks/image/name-layout .mise/config.toml mise.lock" ;;
     # Each TS image's own package and its workspace dependencies, transitively.
     controller) echo "packages/controller $PACK_TOOLING" ;;
-    api-server) echo "packages/api-server packages/ui packages/agent-runtime-api packages/api-server-api packages/db packages/e2e/agents/mock-api $PNPM_ROOT $PACK_TOOLING" ;;
+    # Its :oci task also copies each harness's runtime manifest, named by the
+    # harness its image.toml declares, the dam skill and Selkies' web client at
+    # the version the base pins, so a change to any of them alone rebuilds it.
+    # The globs are git's (:(glob)), so a deleted manifest still counts. This
+    # file is listed too: a reused image is tagged with every later build's
+    # commit, so widening this list must re-key the image, not land on one.
+    api-server) echo "packages/api-server packages/ui packages/agent-runtime-api packages/api-server-api packages/db packages/e2e/agents/mock-api :(glob)packages/agents/*/rootfs/app/runtime-manifest.yaml :(glob)packages/agents/*/image.toml packages/agents/base/selkies/requirements.txt skills/dam .mise/tasks/image/resolve $PNPM_ROOT $PACK_TOOLING" ;;
     # keycloak = upstream Keycloak, pinned in the root config, + the
     # Keycloakify theme and the Environments extension, packed onto it by image:pack. The theme build also
     # depends on dev-config and (any) lockfile change — lockfile and root
     # config bumps re-tag it even when unrelated, which errs toward rebuilds. Its source-sha tag is what the published chart
     # pins as the image tag, so a release that doesn't touch these paths
     # doesn't roll the Keycloak pod.
-    keycloak) echo "packages/keycloak-theme packages/keycloak-environments packages/dev-config pnpm-lock.yaml .mise/tasks/image/pack .mise/config.toml" ;;
+    keycloak) echo "packages/keycloak-theme packages/keycloak-environments packages/keycloak-cimd-backport packages/dev-config pnpm-lock.yaml .mise/tasks/image/pack .mise/config.toml" ;;
     default) echo "$MISE_IMAGE_PATHS packages/agents/default $(for h in $HARNESSES; do printf ' packages/agents/%s' "$h"; done)" ;;
     *) echo "unknown component: $1" >&2; return 1 ;;
   esac
@@ -248,6 +254,13 @@ self_check() {
   has "$(effective_paths api-server)" pnpm-lock.yaml
   has "$(effective_paths api-server)" packages/db
   has "$(effective_paths api-server)" .mise/tasks/image/pack
+  # The paths select, as git reads them, the files its :oci task copies.
+  local shipped; shipped="$(git ls-files -- $(effective_paths api-server) 2>/dev/null)"
+  has "$shipped" packages/agents/codex/rootfs/app/runtime-manifest.yaml
+  has "$shipped" packages/agents/codex/image.toml
+  has "$shipped" packages/agents/base/selkies/requirements.txt
+  has "$shipped" skills/dam/
+  has "$(git ls-files -- $(effective_paths keycloak) 2>/dev/null)" packages/keycloak-cimd-backport/
   chk "$(base_of vm-runner)" ""
   has "$(effective_paths keycloak)" packages/keycloak-theme
   has "$(effective_paths keycloak)" .mise/config.toml
