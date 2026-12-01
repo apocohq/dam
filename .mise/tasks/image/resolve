@@ -128,7 +128,10 @@ own_paths() {
     vm-runner) echo "packages/vm-runner .mise/tasks/image/name-layout .mise/config.toml mise.lock" ;;
     # Each TS image's own package and its workspace dependencies, transitively.
     controller) echo "packages/controller $PACK_TOOLING" ;;
-    api-server) echo "packages/api-server packages/ui packages/agent-runtime-api packages/api-server-api packages/db packages/e2e/agents/mock-api $PNPM_ROOT $PACK_TOOLING" ;;
+    # Its :oci task copies each harness's runtime manifest, named by the
+    # harness its image.toml declares, so a manifest change alone (a native
+    # model list) must rebuild it.
+    api-server) echo "packages/api-server packages/ui packages/agent-runtime-api packages/api-server-api packages/db packages/e2e/agents/mock-api packages/agents/*/rootfs/app/runtime-manifest.yaml packages/agents/*/image.toml $PNPM_ROOT $PACK_TOOLING" ;;
     # keycloak = upstream Keycloak, pinned in the root config, + the
     # Keycloakify theme and the Environments extension, packed onto it by image:pack. The theme build also
     # depends on dev-config and (any) lockfile change — lockfile and root
@@ -248,6 +251,10 @@ self_check() {
   has "$(effective_paths api-server)" pnpm-lock.yaml
   has "$(effective_paths api-server)" packages/db
   has "$(effective_paths api-server)" .mise/tasks/image/pack
+  # The paths select, as git reads them, the files its :oci task copies.
+  local shipped; shipped="$(git ls-files -- $(effective_paths api-server) 2>/dev/null)"
+  has "$shipped" packages/agents/codex/rootfs/app/runtime-manifest.yaml
+  has "$shipped" packages/agents/codex/image.toml
   chk "$(base_of vm-runner)" ""
   has "$(effective_paths keycloak)" packages/keycloak-theme
   has "$(effective_paths keycloak)" .mise/config.toml
