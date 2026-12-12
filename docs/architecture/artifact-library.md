@@ -22,10 +22,11 @@ From any surface that shows one, the user starts a new session on the Agent that
 The user reads that line, edits it, and decides whether to send, so no revision starts without a prompt the user wrote.
 An upload has no publishing Agent, so it offers no continuation.
 
-Concurrent revision publishes are detected — one wins, the other is refused with a conflict and leaves no partial version behind.
+Concurrent revision publishes are detected — one wins, the other is refused with a conflict that names the version now current, and leaves no partial version behind.
 An **interactive edit** is guarded further: it states the version it changed and is refused when the head has already moved on, so an owner editing in the app never silently replaces a newer agent revision.
 The owner is told instead, and may then overwrite deliberately.
-An agent's publish always appends and is never refused on these grounds — only a surface that can hold stale text on a screen claims a version.
+An agent's publish appends unless the agent names the version it read; it is then refused the same way, with the version now current in the conflict, so the agent reads again before it retries.
+A metadata edit that names a version is checked in the same write that applies it, and does not advance the version.
 
 An artifact's **kind is settled when it is created** and no revision can move it — neither by declaring one nor by renaming into another extension.
 The share link outlives every revision, so a mutable kind would let a URL vetted while it served inert text later serve executing HTML or JSX to the same audience; publishing executable content is fine, silently changing what an already-shared link *does* is not.
