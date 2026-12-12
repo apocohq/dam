@@ -252,9 +252,17 @@ export function registerArtifactLibraryTools(
 
   server.tool(
     "update_artifact",
-    "Update an artifact. Passing content or upload_ref publishes a NEW VERSION (the share link stays the same and shows only the new version; earlier versions stay with the owner). Other fields edit metadata in place. The artifact's TYPE is settled at creation and cannot change — not by renaming either — because the share link outlives every revision; publish a new artifact when the new content is a different kind of file. When the artifact's `icon` is null, pass one; otherwise omit `icon` to keep the one it has, which the owner may have picked.",
+    "Update an artifact. Passing content or upload_ref publishes a NEW VERSION (the share link stays the same and shows only the new version; earlier versions stay with the owner). Other fields edit metadata in place. The artifact's TYPE is settled at creation and cannot change — not by renaming either — because the share link outlives every revision; publish a new artifact when the new content is a different kind of file. When the artifact's `icon` is null, pass one; otherwise omit `icon` to keep the one it has, which the owner may have picked. To avoid overwriting a change you have not seen, pass `expected_version`: the `version` that get_artifact returned when you read the artifact. If someone saved a newer version since, the update is refused with a conflict that names the live version; call get_artifact again, apply your change to what it returns, and retry with the new version. Never retry a refused update without re-reading.",
     {
       id: z.string().min(1),
+      expected_version: z
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .describe(
+          "The version you read with get_artifact. The update is refused if the artifact is no longer at this version.",
+        ),
       title: z.string().trim().min(1).max(ARTIFACT_TITLE_MAX_LENGTH).optional(),
       icon: iconInput,
       content: z.string().optional(),
@@ -278,6 +286,7 @@ export function registerArtifactLibraryTools(
     },
     ({
       id,
+      expected_version,
       title,
       icon,
       content,
@@ -290,6 +299,7 @@ export function registerArtifactLibraryTools(
         const artifact = await lib.update(
           id,
           {
+            expectedVersion: expected_version,
             title,
             icon,
             content,

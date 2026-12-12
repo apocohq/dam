@@ -356,6 +356,14 @@ export function createArtifactLibraryService(
     return row;
   }
 
+  async function concurrentUpdateConflict(id: string): Promise<TRPCError> {
+    const live = await requireArtifact(id);
+    return new TRPCError({
+      code: "CONFLICT",
+      message: `The artifact was updated concurrently and is now at version ${live.version}. Reload it before retrying the update.`,
+    });
+  }
+
   async function withViewers(row: ArtifactRow): Promise<LibraryArtifact> {
     return toLibraryArtifact(row, shareBaseUrl, await repo.listViewers(row.id));
   }
@@ -675,7 +683,7 @@ export function createArtifactLibraryService(
       ) {
         throw new TRPCError({
           code: "CONFLICT",
-          message: "This artifact has a newer version. Reload before saving.",
+          message: `This artifact has a newer version, version ${row.version}. Reload before saving.`,
         });
       }
       if (input.folderId != null) await requireOwnedFolder(input.folderId);
@@ -726,10 +734,7 @@ export function createArtifactLibraryService(
         );
         if (!advanced) {
           await artifacts.delete(stored.storageRef).catch(() => {});
-          throw new TRPCError({
-            code: "CONFLICT",
-            message: "The artifact was updated concurrently. Retry the update.",
-          });
+          throw await concurrentUpdateConflict(id);
         }
         emit({
           type: EventType.ArtifactUpdated,
@@ -743,7 +748,14 @@ export function createArtifactLibraryService(
       if (input.contentType !== undefined)
         patch.contentType = input.contentType;
 
-      const updated = await repo.updateArtifact(id, owner, patch);
+      const updated = await repo.updateArtifact(
+        id,
+        owner,
+        patch,
+        input.expectedVersion ?? undefined,
+      );
+      if (!updated && input.expectedVersion != null)
+        throw await concurrentUpdateConflict(id);
       if (!updated) throw new TRPCError({ code: "NOT_FOUND" });
       emit({
         type: EventType.ArtifactUpdated,
