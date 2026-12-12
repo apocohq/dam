@@ -23,6 +23,15 @@ set -euo pipefail
 HARNESS_CONFIG_DATABASE_URL="$HARNESS_CONFIG_DATABASE_URL" pnpm exec tsx scripts/harness-config-concurrency.ts
 '''
 
+[tasks."test:artifact-update-concurrency"]
+description = "Check that two artifact updates naming the same version let exactly one in, on a real PostgreSQL"
+run = '''
+set -euo pipefail
+: "${ARTIFACT_UPDATE_DATABASE_URL:?point it at a disposable database}"
+(cd "{{vars.repo_root}}/packages/db" && DATABASE_URL="$ARTIFACT_UPDATE_DATABASE_URL" pnpm exec drizzle-kit migrate >/dev/null)
+ARTIFACT_UPDATE_DATABASE_URL="$ARTIFACT_UPDATE_DATABASE_URL" pnpm exec tsx scripts/artifact-update-concurrency.ts
+'''
+
 [tasks."test:slack-dm-bridge"]
 description = "Check the DM Bridge's link and record statements against a real PostgreSQL"
 run = '''
