@@ -356,6 +356,14 @@ export function createArtifactLibraryService(
     return row;
   }
 
+  async function concurrentUpdateConflict(id: string): Promise<TRPCError> {
+    const live = await requireArtifact(id);
+    return new TRPCError({
+      code: "CONFLICT",
+      message: `The artifact was updated concurrently and is now at version ${live.version}. Reload it before retrying the update.`,
+    });
+  }
+
   async function withViewers(row: ArtifactRow): Promise<LibraryArtifact> {
     return toLibraryArtifact(row, shareBaseUrl, await repo.listViewers(row.id));
   }
@@ -468,7 +476,12 @@ export function createArtifactLibraryService(
     uploadRef?: string;
     key: string;
     contentType: string;
-  }): Promise<{ storageRef: string; sizeBytes: number; contentType: string }> {
+  }): Promise<{
+    storageRef: string;
+    writtenKey: string | null;
+    sizeBytes: number;
+    contentType: string;
+  }> {
     if (input.content != null) {
       const buffer = Buffer.from(input.content, "utf8");
       await artifacts.put({
@@ -478,6 +491,7 @@ export function createArtifactLibraryService(
       });
       return {
         storageRef: input.key,
+        writtenKey: input.key,
         sizeBytes: buffer.byteLength,
         contentType: input.contentType,
       };
@@ -491,6 +505,7 @@ export function createArtifactLibraryService(
     const stat = await artifacts.verifyUpload(ref);
     return {
       storageRef: ref,
+      writtenKey: null,
       sizeBytes: stat.sizeBytes,
       contentType: stat.contentType || input.contentType,
     };
@@ -675,7 +690,7 @@ export function createArtifactLibraryService(
       ) {
         throw new TRPCError({
           code: "CONFLICT",
-          message: "This artifact has a newer version. Reload before saving.",
+          message: `This artifact has a newer version, version ${row.version}. Reload before saving.`,
         });
       }
       if (input.folderId != null) await requireOwnedFolder(input.folderId);
@@ -725,11 +740,9 @@ export function createArtifactLibraryService(
           author,
         );
         if (!advanced) {
-          await artifacts.delete(stored.storageRef).catch(() => {});
-          throw new TRPCError({
-            code: "CONFLICT",
-            message: "The artifact was updated concurrently. Retry the update.",
-          });
+          if (stored.writtenKey != null)
+            await artifacts.delete(stored.writtenKey).catch(() => {});
+          throw await concurrentUpdateConflict(id);
         }
         emit({
           type: EventType.ArtifactUpdated,
@@ -743,7 +756,14 @@ export function createArtifactLibraryService(
       if (input.contentType !== undefined)
         patch.contentType = input.contentType;
 
-      const updated = await repo.updateArtifact(id, owner, patch);
+      const updated = await repo.updateArtifact(
+        id,
+        owner,
+        patch,
+        input.expectedVersion ?? undefined,
+      );
+      if (!updated && input.expectedVersion != null)
+        throw await concurrentUpdateConflict(id);
       if (!updated) throw new TRPCError({ code: "NOT_FOUND" });
       emit({
         type: EventType.ArtifactUpdated,

@@ -135,6 +135,7 @@ export interface ArtifactLibraryRepository {
     id: string,
     owner: string,
     patch: ArtifactPatch,
+    expectedVersion?: number,
   ): Promise<ArtifactRow | null>;
   deleteArtifactWithVersions(
     id: string,
@@ -358,11 +359,19 @@ export function createArtifactLibraryRepository(
       return row?.count ?? 0;
     },
 
-    async updateArtifact(id, owner, patch) {
+    async updateArtifact(id, owner, patch, expectedVersion) {
       const [row] = await db
         .update(artifactsTable)
         .set({ ...patch, updatedAt: new Date() })
-        .where(and(eq(artifactsTable.id, id), eq(artifactsTable.owner, owner)))
+        .where(
+          and(
+            eq(artifactsTable.id, id),
+            eq(artifactsTable.owner, owner),
+            expectedVersion === undefined
+              ? undefined
+              : eq(artifactsTable.version, expectedVersion),
+          ),
+        )
         .returning(artifactColumns);
       return row ?? null;
     },
