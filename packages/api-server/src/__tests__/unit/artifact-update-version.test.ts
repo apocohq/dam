@@ -96,11 +96,13 @@ function repoOver(library: Library): ArtifactLibraryRepository {
   });
 }
 
-function serviceOver(library: Library) {
-  const artifacts = {
+function serviceOver(
+  library: Library,
+  artifacts = {
     put: () => Promise.resolve(),
     delete: () => Promise.resolve(),
-  } as unknown as ArtifactService;
+  } as unknown as ArtifactService,
+) {
   return createArtifactLibraryService({
     repo: repoOver(library),
     artifacts,
@@ -111,6 +113,25 @@ function serviceOver(library: Library) {
     agentApi: { request: () => Promise.reject(new Error("unused")) },
     prompts: { deliver: () => Promise.reject(new Error("unused")) },
   });
+}
+
+/** UNIT_BOUNDARY_DESCRIPTION: an object store that records which keys an update wrote and which it deleted. */
+function objectsRecorded() {
+  const written: string[] = [];
+  const deleted: string[] = [];
+  const service = {
+    put: ({ key }: { key: string }) => {
+      written.push(key);
+      return Promise.resolve();
+    },
+    verifyUpload: () =>
+      Promise.resolve({ contentType: "text/markdown", sizeBytes: 6 }),
+    delete: (key: string) => {
+      deleted.push(key);
+      return Promise.resolve();
+    },
+  } as unknown as ArtifactService;
+  return { written, deleted, service };
 }
 
 describe("an update that names the version it replaces", () => {
@@ -170,6 +191,41 @@ describe("an update that names the version it replaces", () => {
       code: "CONFLICT",
       message: expect.stringContaining("version 4"),
     });
+  });
+
+  // TEST_SCENARIO: Two Agents publish the same upload as the next version; the refused one leaves the upload in place, because the winner's version now points at it.
+  it("leaves a staged upload in place when it is refused", async () => {
+    const objects = objectsRecorded();
+    const library: Library = {
+      rows: [row({ version: 3 })],
+      racingWrite: { version: 4 },
+    };
+    await expect(
+      serviceOver(library, objects.service).update(
+        "a1",
+        { uploadRef: "library/o1/staging/u1/roadmap.md", expectedVersion: 3 },
+        { agentId: "agent-1" },
+      ),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(objects.deleted).toEqual([]);
+  });
+
+  it("removes the object it wrote itself when it is refused", async () => {
+    const objects = objectsRecorded();
+    const library: Library = {
+      rows: [row({ version: 3 })],
+      racingWrite: { version: 4 },
+    };
+    await expect(
+      serviceOver(library, objects.service).update(
+        "a1",
+        { content: "# mine", expectedVersion: 3 },
+        { agentId: "agent-1" },
+      ),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(objects.written).toHaveLength(1);
+    expect(objects.written[0]).toMatch(/^library\/o1\/a1\/v4-/);
+    expect(objects.deleted).toEqual(objects.written);
   });
 
   it("is not found when the artifact was deleted under it", async () => {

@@ -476,7 +476,12 @@ export function createArtifactLibraryService(
     uploadRef?: string;
     key: string;
     contentType: string;
-  }): Promise<{ storageRef: string; sizeBytes: number; contentType: string }> {
+  }): Promise<{
+    storageRef: string;
+    writtenKey: string | null;
+    sizeBytes: number;
+    contentType: string;
+  }> {
     if (input.content != null) {
       const buffer = Buffer.from(input.content, "utf8");
       await artifacts.put({
@@ -486,6 +491,7 @@ export function createArtifactLibraryService(
       });
       return {
         storageRef: input.key,
+        writtenKey: input.key,
         sizeBytes: buffer.byteLength,
         contentType: input.contentType,
       };
@@ -499,6 +505,7 @@ export function createArtifactLibraryService(
     const stat = await artifacts.verifyUpload(ref);
     return {
       storageRef: ref,
+      writtenKey: null,
       sizeBytes: stat.sizeBytes,
       contentType: stat.contentType || input.contentType,
     };
@@ -733,7 +740,8 @@ export function createArtifactLibraryService(
           author,
         );
         if (!advanced) {
-          await artifacts.delete(stored.storageRef).catch(() => {});
+          if (stored.writtenKey != null)
+            await artifacts.delete(stored.writtenKey).catch(() => {});
           throw await concurrentUpdateConflict(id);
         }
         emit({
