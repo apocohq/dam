@@ -238,10 +238,10 @@ backend = "npm:@ibm/bob"
 specifiers = ["2.1.0"]
 
 [[tools."npm:@openai/codex"]]
-version = "0.171.0"
-aube = { path = ".mise/locks/npm-openai-codex/0.171.0", digest = "sha256:cfb29fff25b77be8ac5f380fbe4ba7cb9f4ef744c525d064f3832f6f8df64ecc" }
+version = "0.179.0"
+aube = { path = ".mise/locks/npm-openai-codex/0.179.0", digest = "sha256:7b381e572993ea0343ed46a4b769a462bcfa12af14fc1a66d83b61d54119b23a" }
 backend = "npm:@openai/codex"
-specifiers = ["0.171.0"]
+specifiers = ["0.179.0"]
 
 [[tools."npm:@zhafron/pi-memory"]]
 version = "1.0.2"

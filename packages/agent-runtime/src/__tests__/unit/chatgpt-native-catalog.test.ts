@@ -85,6 +85,7 @@ describe("native Codex subscription sessions", () => {
       catalog.view("codex").providers[0]!.models.map((m) => m.name),
     ).toEqual(
       expect.arrayContaining([
+        "chatgpt/gpt-6.3-astra",
         "chatgpt/gpt-6.2-astra",
         "chatgpt/gpt-6.2-sol",
         "chatgpt/gpt-6.1-sol",
@@ -95,6 +96,7 @@ describe("native Codex subscription sessions", () => {
       models: [],
     });
     expect(catalog.resolve("chatgpt/gpt-6.1-sol", "codex")).toBeNull();
+    expect(catalog.resolve("chatgpt/gpt-6.3-astra", "codex")).toBeNull();
     expect(catalog.resolve("chatgpt/gpt-6.2-astra", "codex")).toBeNull();
     expect(catalog.resolve("chatgpt/gpt-6.2-sol", "codex")).toBeNull();
   });
