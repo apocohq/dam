@@ -69,6 +69,7 @@ describe("ChatGPT subscription Connection", () => {
       status: "listed",
     });
     expect(owner.providers[0]!.models.map((m) => m.name)).toEqual([
+      "chatgpt/gpt-6.3-astra",
       "chatgpt/gpt-6.2-sol",
       "chatgpt/gpt-6.2-astra",
       "chatgpt/gpt-6.1-sol",
