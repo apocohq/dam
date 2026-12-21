@@ -23,7 +23,18 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Fetch upstream release baselines
-        run: git fetch --tags --no-recurse-submodules https://github.com/dam-agents/dam.git
+        run: |
+          set -euo pipefail
+          git fetch --tags --no-recurse-submodules https://github.com/dam-agents/dam.git
+          base="$(sed -n 's/^version: //p' helm/Chart.yaml)"
+          [ -n "$base" ] || { echo "helm/Chart.yaml has no version" >&2; exit 1; }
+          git tag -l 'v*' | while IFS= read -r tag; do
+            ver="${tag#v}"
+            ver="${ver%%-*}"
+            if [ "$ver" != "$base" ] && [ "$(printf '%s\n%s\n' "$base" "$ver" | sort -V | tail -n1)" = "$ver" ]; then
+              git tag -d "$tag" >/dev/null
+            fi
+          done
       - uses: ./.github/actions/setup-mise # zizmor: ignore[self-repository]
       - run: |
           mise run --continue-on-error check ::: test
