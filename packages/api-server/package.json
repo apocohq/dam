@@ -44,7 +44,7 @@
     "chat": "^4.44.0",
     "cron-parser": "^5.10.4",
     "db": "workspace:*",
-    "hono": "^4.13.17",
+    "hono": "^4.13.26",
     "import-in-the-middle": "^3.6.0",
     "ioredis": "^6.0.0",
     "jose": "^6.2.16",
